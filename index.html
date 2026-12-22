@@ -1,0 +1,3007 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feeder-Wise &amp; Month-Wise Maximum Ampere Monitoring</title>
+
+  <!-- Google Fonts: Inter (with clean system-ui fallback for offline use) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js & SheetJS via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & THEME VARIABLES (SCADA / Utility Light & Dark Modes)
+       ========================================================================= */
+    :root {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-surface-alt: #f1f5f9;
+      --bg-hover: #f8fafc;
+      --border-color: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --accent-blue: #1d4ed8;
+      --accent-blue-hover: #1e40af;
+      --accent-blue-soft: #eff6ff;
+      --accent-blue-border: #bfdbfe;
+
+      --accent-amber: #d97706;
+      --accent-amber-soft: #fffbeb;
+      --accent-amber-border: #fde68a;
+
+      --accent-emerald: #059669;
+      --accent-emerald-soft: #ecfdf5;
+      --accent-emerald-border: #a7f3d0;
+
+      --accent-rose: #e11d48;
+      --accent-rose-soft: #fff1f2;
+      --accent-rose-border: #fecdd3;
+
+      --accent-violet: #7c3aed;
+      --accent-violet-soft: #f5f3ff;
+      --accent-violet-border: #ddd6fe;
+
+      --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+      --shadow-lg: 0 12px 28px -4px rgba(15, 23, 42, 0.14);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 9999px;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #0b1120;
+      --bg-surface: #111827;
+      --bg-surface-alt: #1e293b;
+      --bg-hover: #1f2937;
+      --border-color: #1f2937;
+      --border-strong: #334155;
+
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --accent-blue: #3b82f6;
+      --accent-blue-hover: #60a5fa;
+      --accent-blue-soft: rgba(59, 130, 246, 0.16);
+      --accent-blue-border: rgba(59, 130, 246, 0.35);
+
+      --accent-amber: #f59e0b;
+      --accent-amber-soft: rgba(245, 158, 11, 0.16);
+      --accent-amber-border: rgba(245, 158, 11, 0.35);
+
+      --accent-emerald: #10b981;
+      --accent-emerald-soft: rgba(16, 185, 129, 0.16);
+      --accent-emerald-border: rgba(16, 185, 129, 0.35);
+
+      --accent-rose: #f43f5e;
+      --accent-rose-soft: rgba(244, 63, 94, 0.16);
+      --accent-rose-border: rgba(244, 63, 94, 0.35);
+
+      --accent-violet: #8b5cf6;
+      --accent-violet-soft: rgba(139, 92, 246, 0.16);
+      --accent-violet-border: rgba(139, 92, 246, 0.35);
+
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 14px 32px -4px rgba(0, 0, 0, 0.65);
+    }
+
+    /* =========================================================================
+       RESET & BASE TYPOGRAPHY
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 15px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    /* =========================================================================
+       LAYOUT CONTAINERS
+       ========================================================================= */
+    .container {
+      width: 100%;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    main.container {
+      flex: 1;
+      padding-top: 22px;
+      padding-bottom: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* =========================================================================
+       HEADER BAR
+       ========================================================================= */
+    .app-header {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 60%, #0284c7 100%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(29, 78, 216, 0.28);
+    }
+
+    .brand-text h1 {
+      font-size: 1.12rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .source-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue);
+      border: 1px solid var(--accent-blue-border);
+    }
+
+    .source-badge.is-live {
+      background: var(--accent-emerald-soft);
+      color: var(--accent-emerald);
+      border-color: var(--accent-emerald-border);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* =========================================================================
+       BUTTONS
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.83rem;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: var(--bg-surface-alt);
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-blue-hover);
+      border-color: var(--accent-blue-hover);
+    }
+
+    .btn-emerald {
+      background: var(--accent-emerald);
+      border-color: var(--accent-emerald);
+      color: #ffffff;
+    }
+
+    .btn-emerald:hover {
+      filter: brightness(0.92);
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-secondary);
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+    }
+
+    .btn-danger-soft {
+      background: var(--accent-rose-soft);
+      border-color: var(--accent-rose-border);
+      color: var(--accent-rose);
+    }
+
+    .btn-danger-soft:hover {
+      filter: brightness(0.95);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.78rem;
+    }
+
+    .btn-icon {
+      padding: 8px;
+      width: 36px;
+      height: 36px;
+    }
+
+    /* =========================================================================
+       CARDS
+       ========================================================================= */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-body {
+      padding: 20px;
+    }
+
+    /* =========================================================================
+       FILTER PANEL
+       ========================================================================= */
+    .filter-panel {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .filter-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .filter-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .filter-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .record-pill {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-alt);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .fg-substation { grid-column: span 3; }
+    .fg-category   { grid-column: span 3; }
+    .fg-feeder     { grid-column: span 6; }
+    .fg-months     { grid-column: span 12; }
+
+    .filter-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .form-select, .form-input {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .form-select:focus, .form-input:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 3px var(--accent-blue-soft);
+    }
+
+    /* Category Pills */
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-btn {
+      padding: 7px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    .pill-btn.active {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    /* Searchable Multi-Select Feeder Dropdown */
+    .multiselect {
+      position: relative;
+    }
+
+    .multiselect-trigger {
+      width: 100%;
+      min-height: 38px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      text-align: left;
+    }
+
+    .multiselect-trigger:hover {
+      border-color: var(--accent-blue);
+    }
+
+    .multiselect-count {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue);
+    }
+
+    .multiselect-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .multiselect-menu.open {
+      display: flex;
+    }
+
+    .multiselect-header {
+      padding: 10px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .multiselect-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .multiselect-list {
+      max-height: 230px;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .multiselect-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 0.83rem;
+      transition: background 0.12s ease;
+    }
+
+    .multiselect-item:hover {
+      background: var(--bg-surface-alt);
+    }
+
+    .multiselect-item input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .color-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .feeder-meta-tag {
+      margin-left: auto;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Selected Feeder Chips */
+    .selected-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .feeder-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-color);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .feeder-chip button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.9rem;
+      line-height: 1;
+      padding: 0 2px;
+    }
+
+    .feeder-chip button:hover {
+      color: var(--accent-rose);
+    }
+
+    /* Month Range Row */
+    .month-range-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border-color);
+    }
+
+    .month-selects {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .month-select-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 155px;
+    }
+
+    .month-select-wrap span {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .preset-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-pill {
+      padding: 6px 11px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface-alt);
+      color: var(--text-secondary);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-pill:hover {
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    .preset-pill.active {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    /* =========================================================================
+       KPI SUMMARY CARDS
+       ========================================================================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .kpi-card {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .kpi-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .kpi-icon.rose    { background: var(--accent-rose-soft);    color: var(--accent-rose); }
+    .kpi-icon.blue    { background: var(--accent-blue-soft);    color: var(--accent-blue); }
+    .kpi-icon.emerald { background: var(--accent-emerald-soft); color: var(--accent-emerald); }
+    .kpi-icon.amber   { background: var(--accent-amber-soft);   color: var(--accent-amber); }
+
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+
+    .kpi-unit {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-left: 3px;
+    }
+
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .kpi-sub strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       CHARTS SECTION
+       ========================================================================= */
+    .chart-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .chart-title-wrap h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .chart-title-wrap p {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .segmented-toggle {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-color);
+    }
+
+    .segmented-toggle button {
+      padding: 5px 12px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .segmented-toggle button.active {
+      background: var(--bg-surface);
+      color: var(--accent-blue);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .chart-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 340px;
+    }
+
+    .chart-canvas-wrap.secondary {
+      height: 310px;
+    }
+
+    .charts-secondary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    /* =========================================================================
+       DATA EXPLORER TABLE & PIVOT MATRIX
+       ========================================================================= */
+    .table-card {
+      overflow: hidden;
+    }
+
+    .table-toolbar {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .table-tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-color);
+    }
+
+    .tab-btn {
+      padding: 6px 14px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--bg-surface);
+      color: var(--accent-blue);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .table-tools-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-box {
+      position: relative;
+      min-width: 220px;
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-box input {
+      padding-left: 32px;
+      height: 35px;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.84rem;
+    }
+
+    table.data-table thead th {
+      background: var(--bg-surface-alt);
+      color: var(--text-secondary);
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-color);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    table.data-table thead th.sortable {
+      cursor: pointer;
+    }
+
+    table.data-table thead th.sortable:hover {
+      color: var(--accent-blue);
+    }
+
+    table.data-table tbody td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-primary);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    table.data-table tbody tr:hover {
+      background: var(--bg-hover);
+    }
+
+    .num-cell {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Category Badges */
+    .cat-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      border: 1px solid transparent;
+    }
+
+    .cat-jgy {
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue);
+      border-color: var(--accent-blue-border);
+    }
+
+    .cat-ag {
+      background: var(--accent-emerald-soft);
+      color: var(--accent-emerald);
+      border-color: var(--accent-emerald-border);
+    }
+
+    .cat-other {
+      background: var(--accent-violet-soft);
+      color: var(--accent-violet);
+      border-color: var(--accent-violet-border);
+    }
+
+    /* Inline AMP Bar */
+    .amp-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 130px;
+    }
+
+    .amp-val {
+      font-weight: 700;
+      min-width: 54px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .amp-bar-track {
+      flex: 1;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--bg-surface-alt);
+      overflow: hidden;
+      min-width: 60px;
+    }
+
+    .amp-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+    }
+
+    /* Pivot Matrix Heat Cells */
+    .pivot-cell {
+      text-align: center;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: inline-block;
+      min-width: 56px;
+    }
+
+    /* Empty State */
+    .empty-state {
+      padding: 46px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+    }
+
+    .empty-state h3 {
+      font-size: 1rem;
+      color: var(--text-primary);
+    }
+
+    /* =========================================================================
+       MODALS (Upload & GitHub Pages Help) & DRAG OVERLAY
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 560px;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h3 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .modal-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 32px 20px;
+      text-align: center;
+      background: var(--bg-canvas);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent-blue);
+      background: var(--accent-blue-soft);
+    }
+
+    .code-block {
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--text-primary);
+      overflow-x: auto;
+    }
+
+    /* Full-window drag overlay */
+    .drag-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(29, 78, 216, 0.16);
+      backdrop-filter: blur(4px);
+      border: 4px dashed var(--accent-blue);
+      z-index: 95;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .drag-overlay.active {
+      display: flex;
+    }
+
+    .drag-overlay-card {
+      background: var(--bg-surface);
+      padding: 24px 36px;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--accent-blue);
+    }
+
+    /* Toast Notifications */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      padding: 11px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: #ffffff;
+      background: #0f172a;
+      box-shadow: var(--shadow-lg);
+      animation: toastIn 0.22s ease;
+    }
+
+    .toast.success { background: #059669; }
+    .toast.error   { background: #e11d48; }
+    .toast.info    { background: #1d4ed8; }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Footer */
+    footer.app-footer {
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      padding: 14px 20px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       RESPONSIVE BREAKPOINTS
+       ========================================================================= */
+    @media (max-width: 1080px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .charts-secondary-grid { grid-template-columns: 1fr; }
+      .fg-substation { grid-column: span 6; }
+      .fg-category   { grid-column: span 6; }
+      .fg-feeder     { grid-column: span 12; }
+    }
+
+    @media (max-width: 640px) {
+      .container { padding: 0 12px; }
+      .header-inner { padding: 12px; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .fg-substation, .fg-category, .fg-feeder { grid-column: span 12; }
+      .chart-canvas-wrap { height: 290px; }
+      .brand-text h1 { font-size: 0.98rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Full-Window Drag-and-Drop Overlay -->
+  <div id="dragOverlay" class="drag-overlay">
+    <div class="drag-overlay-card">Drop your Excel (.xlsx / .xls) or CSV (.csv) file to load</div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Hidden File Input -->
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,text/csv" style="display:none" />
+
+  <!-- =========================================================================
+       TOP HEADER
+       ========================================================================= -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Feeder-Wise &amp; Month-Wise Maximum Ampere Monitoring</h1>
+          <div class="brand-sub">
+            <span>Substation Load Analytics</span>
+            <span>&bull;</span>
+            <span id="dataSourceBadge" class="source-badge">Sample Data Loaded</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="openUploadBtn" class="btn btn-primary" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          Upload Excel / CSV
+        </button>
+
+        <button id="downloadTemplateBtn" class="btn" type="button" title="Download Sample CSV Template">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Sample CSV
+        </button>
+
+        <button id="openHelpBtn" class="btn" type="button" title="GitHub Pages Setup Guide">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          GitHub Setup
+        </button>
+
+        <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Toggle Light / Dark Mode" aria-label="Toggle Theme">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       MAIN DASHBOARD CONTENT
+       ========================================================================= -->
+  <main class="container">
+
+    <!-- 1. INTERACTIVE FILTER PANEL -->
+    <section class="card filter-panel" aria-label="Dashboard Filters">
+      <div class="filter-top-row">
+        <div class="filter-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+          </svg>
+          Filter Controls
+        </div>
+        <div class="filter-meta">
+          <span id="filteredRecordPill" class="record-pill">Showing 12 of 12 records</span>
+          <button id="resetFiltersBtn" class="btn btn-sm btn-danger-soft" type="button">Reset Filters</button>
+        </div>
+      </div>
+
+      <div class="filter-grid">
+        <!-- Sub Station Filter -->
+        <div class="filter-group fg-substation">
+          <label class="filter-label" for="subStationSelect">Sub Station Name</label>
+          <select id="subStationSelect" class="form-select"></select>
+        </div>
+
+        <!-- Feeder Category Filter -->
+        <div class="filter-group fg-category">
+          <span class="filter-label">Feeder Category</span>
+          <div id="categoryPills" class="pill-group"></div>
+        </div>
+
+        <!-- Feeder Name Multi-Select Dropdown -->
+        <div class="filter-group fg-feeder">
+          <span class="filter-label">
+            Feeder Name (Multi-Select)
+            <span id="feederCountBadge" class="multiselect-count">All Selected</span>
+          </span>
+          <div class="multiselect" id="feederMultiselect">
+            <button type="button" class="multiselect-trigger" id="feederDropdownBtn">
+              <span id="feederDropdownLabel">All Feeders Selected</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+
+            <div class="multiselect-menu" id="feederDropdownMenu">
+              <div class="multiselect-header">
+                <input type="text" id="feederSearchInput" class="form-input" placeholder="Search feeder or substation..." />
+                <div class="multiselect-actions">
+                  <button type="button" id="selectAllFeedersBtn" class="btn btn-sm">Select All</button>
+                  <button type="button" id="clearAllFeedersBtn" class="btn btn-sm btn-ghost">Clear All</button>
+                </div>
+              </div>
+              <div class="multiselect-list" id="feederCheckboxList"></div>
+            </div>
+          </div>
+          <div id="selectedFeederChips" class="selected-chips"></div>
+        </div>
+
+        <!-- Month Range Filter -->
+        <div class="filter-group fg-months">
+          <div class="month-range-row">
+            <div class="month-selects">
+              <div class="month-select-wrap">
+                <span>From Month</span>
+                <select id="fromMonthSelect" class="form-select"></select>
+              </div>
+              <div class="month-select-wrap">
+                <span>To Month</span>
+                <select id="toMonthSelect" class="form-select"></select>
+              </div>
+            </div>
+
+            <div class="preset-pills" id="monthPresets">
+              <button type="button" class="preset-pill active" data-preset="all">All Months</button>
+              <button type="button" class="preset-pill" data-preset="1">Latest Month</button>
+              <button type="button" class="preset-pill" data-preset="3">Last 3 Months</button>
+              <button type="button" class="preset-pill" data-preset="6">Last 6 Months</button>
+              <button type="button" class="preset-pill" data-preset="12">Last 12 Months</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. KPI SUMMARY CARDS -->
+    <section class="kpi-grid" aria-label="Key Performance Indicators">
+      <!-- KPI 1: Highest Peak Load -->
+      <div class="card kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Highest Peak Load</span>
+          <span class="kpi-icon rose">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+              <polyline points="17 6 23 6 23 12"></polyline>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiPeakVal">--<span class="kpi-unit">A</span></div>
+        <div class="kpi-sub" id="kpiPeakSub">No data selected</div>
+      </div>
+
+      <!-- KPI 2: Average Max AMP -->
+      <div class="card kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Average Max AMP</span>
+          <span class="kpi-icon blue">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiAvgVal">--<span class="kpi-unit">A</span></div>
+        <div class="kpi-sub" id="kpiAvgSub">Min – Max spread: --</div>
+      </div>
+
+      <!-- KPI 3: Feeders & Sub Stations -->
+      <div class="card kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Feeders &amp; Sub Stations</span>
+          <span class="kpi-icon emerald">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiScopeVal">0 / 0</div>
+        <div class="kpi-sub" id="kpiScopeSub">Feeders across Sub Stations</div>
+      </div>
+
+      <!-- KPI 4: Peak Load Month -->
+      <div class="card kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Peak Load Month</span>
+          <span class="kpi-icon amber">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpiMonthVal">--</div>
+        <div class="kpi-sub" id="kpiMonthSub">0 filtered readings</div>
+      </div>
+    </section>
+
+    <!-- 3. PRIMARY CHART: MONTH-WISE MAX AMPERE BY FEEDER -->
+    <section class="card chart-card">
+      <div class="chart-header">
+        <div class="chart-title-wrap">
+          <h2>Month-Wise Maximum Ampere by Feeder</h2>
+          <p>Hover any bar or point for Sub Station, Category, Date &amp; Time of Peak</p>
+        </div>
+        <div class="segmented-toggle" role="group" aria-label="Chart Type Toggle">
+          <button type="button" id="primaryBarBtn" class="active">Grouped Bar</button>
+          <button type="button" id="primaryLineBtn">Trend Line</button>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="monthFeederChart"></canvas>
+      </div>
+    </section>
+
+    <!-- 4. SECONDARY CHARTS ROW -->
+    <section class="charts-secondary-grid">
+      <!-- Left: Feeder-Wise Peak Ranking -->
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div class="chart-title-wrap">
+            <h2>Feeder-Wise Peak Ampere Ranking</h2>
+            <p>Highest recorded Max AMP per feeder (sorted descending)</p>
+          </div>
+        </div>
+        <div class="chart-canvas-wrap secondary">
+          <canvas id="feederRankingChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Right: Sub Station / Category Breakdown -->
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div class="chart-title-wrap">
+            <h2 id="breakdownChartTitle">Sub Station Peak vs Average AMP</h2>
+            <p id="breakdownChartSub">Comparing peak and mean load across substations</p>
+          </div>
+          <div class="segmented-toggle" role="group" aria-label="Breakdown Toggle">
+            <button type="button" id="breakdownSSBtn" class="active">Sub Station</button>
+            <button type="button" id="breakdownCatBtn">Category</button>
+          </div>
+        </div>
+        <div class="chart-canvas-wrap secondary">
+          <canvas id="breakdownChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. DUAL-MODE DATA EXPLORER TABLE -->
+    <section class="card table-card">
+      <div class="table-toolbar">
+        <div class="table-tabs" role="tablist">
+          <button type="button" class="tab-btn active" id="tabDetailedBtn">Detailed Readings</button>
+          <button type="button" class="tab-btn" id="tabPivotBtn">Feeder &times; Month Pivot Matrix</button>
+        </div>
+
+        <div class="table-tools-right">
+          <div class="search-box" id="tableSearchWrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="tableSearchInput" class="form-input" placeholder="Search table..." />
+          </div>
+
+          <button type="button" id="exportCsvBtn" class="btn btn-sm">Export CSV</button>
+          <button type="button" id="exportXlsxBtn" class="btn btn-sm btn-emerald">Export Excel</button>
+        </div>
+      </div>
+
+      <div class="table-scroll" id="tableContainer"></div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="app-footer">
+    <div class="container footer-inner">
+      <span>Feeder-Wise &amp; Month-Wise Maximum Ampere Monitoring &bull; GitHub Pages Ready</span>
+      <span>Supported Formats: Excel (.xlsx, .xls) &amp; CSV (.csv)</span>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       MODAL: UPLOAD EXCEL / CSV
+       ========================================================================= -->
+  <div id="uploadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="uploadModalTitle">Upload Excel or CSV File</h3>
+        <button type="button" class="btn btn-sm btn-ghost" data-close-modal="uploadModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="modalDropzone" class="dropzone">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue)" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <strong style="color:var(--text-primary)">Click to browse or drag &amp; drop file here</strong>
+          <span style="font-size:0.78rem; color:var(--text-muted)">Accepts .xlsx, .xls, or .csv files</span>
+        </div>
+
+        <div>
+          <strong style="color:var(--text-primary); font-size:0.8rem;">Expected Columns (case-insensitive):</strong>
+          <div class="code-block" style="margin-top:6px;">
+            Sr No., Sub Station Name, Feeder Name, Feeder Category, Month, Max AMP, Date of Max AMP, Time of Max AMP
+          </div>
+        </div>
+        <p style="font-size:0.78rem; color:var(--text-muted);">
+          Tip: Month values like <strong>Mar-26</strong>, <strong>2026-03</strong>, <strong>March 2026</strong>, or Excel dates are automatically normalized and sorted chronologically.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: GITHUB PAGES SETUP GUIDE
+       ========================================================================= -->
+  <div id="helpModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="helpModalTitle">GitHub Pages Hosting &amp; Auto-Update Guide</h3>
+        <button type="button" class="btn btn-sm btn-ghost" data-close-modal="helpModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>1. Host this dashboard on GitHub Pages:</strong></p>
+        <ol style="padding-left:18px; display:flex; flex-direction:column; gap:6px;">
+          <li>Create a new GitHub repository and upload this <code>index.html</code> file to the root folder.</li>
+          <li>Go to <strong>Settings &rarr; Pages</strong>, select <strong>Deploy from a branch</strong> (<code>main</code> / <code>root</code>), and click <strong>Save</strong>.</li>
+          <li>Your dashboard will be live at <code>https://&lt;username&gt;.github.io/&lt;repo&gt;/</code>.</li>
+        </ol>
+
+        <p><strong>2. Auto-load live data via <code>data.csv</code>:</strong></p>
+        <p>
+          Upload your latest CSV file named <code>data.csv</code> in the same repository folder as <code>index.html</code>. Whenever anyone opens the dashboard on GitHub Pages, it automatically fetches <code>./data.csv</code>!
+        </p>
+        <div class="code-block">
+          repo-root/<br />
+          ├── index.html<br />
+          └── data.csv  &larr; Replace this file monthly to update the live dashboard
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       APPLICATION SCRIPT
+       ========================================================================= -->
+  <script>
+    /* =========================================================================
+       1. EMBEDDED SAMPLE DATA (Exact 12 rows from sample max amp.csv)
+       ========================================================================= */
+    const EMBEDDED_SAMPLE_ROWS = [
+      { srNo: 1,  subStation: 'Kuvadava SS',      feeder: 'Jiyana JGY',        category: 'JGY', monthRaw: 'Mar-26', maxAmp: 120, dateRaw: '12-03-2026', timeRaw: '18:00' },
+      { srNo: 2,  subStation: 'Kuvadava SS',      feeder: 'Jiyana JGY',        category: 'JGY', monthRaw: 'Apr-26', maxAmp: 130, dateRaw: '23-04-2026', timeRaw: '17:00' },
+      { srNo: 3,  subStation: 'Kuvadava SS',      feeder: 'Jiyana JGY',        category: 'JGY', monthRaw: 'May-26', maxAmp: 145, dateRaw: '03-05-2026', timeRaw: '18:00' },
+      { srNo: 4,  subStation: 'Ranpur SS',        feeder: 'Rangani JGY',       category: 'JGY', monthRaw: 'Mar-26', maxAmp: 156, dateRaw: '14-03-2026', timeRaw: '11:00' },
+      { srNo: 5,  subStation: 'Ranpur SS',        feeder: 'Rangani JGY',       category: 'JGY', monthRaw: 'Apr-26', maxAmp: 136, dateRaw: '18-04-2026', timeRaw: '16:00' },
+      { srNo: 6,  subStation: 'Ranpur SS',        feeder: 'Rangani JGY',       category: 'JGY', monthRaw: 'May-26', maxAmp: 189, dateRaw: '06-05-2026', timeRaw: '19:00' },
+      { srNo: 7,  subStation: 'Surya Rampara SS', feeder: 'Surya Rampara JGY', category: 'JGY', monthRaw: 'Mar-26', maxAmp: 156, dateRaw: '14-03-2026', timeRaw: '11:00' },
+      { srNo: 8,  subStation: 'Surya Rampara SS', feeder: 'Surya Rampara JGY', category: 'JGY', monthRaw: 'Apr-26', maxAmp: 136, dateRaw: '18-04-2026', timeRaw: '16:00' },
+      { srNo: 9,  subStation: 'Surya Rampara SS', feeder: 'Surya Rampara JGY', category: 'JGY', monthRaw: 'May-26', maxAmp: 189, dateRaw: '06-05-2026', timeRaw: '19:00' },
+      { srNo: 10, subStation: 'Kuvadava SS',      feeder: 'Mahakal AG',        category: 'AG',  monthRaw: 'Mar-26', maxAmp: 120, dateRaw: '12-03-2026', timeRaw: '18:00' },
+      { srNo: 11, subStation: 'Kuvadava SS',      feeder: 'Mahakal AG',        category: 'AG',  monthRaw: 'Apr-26', maxAmp: 130, dateRaw: '23-04-2026', timeRaw: '17:00' },
+      { srNo: 12, subStation: 'Kuvadava SS',      feeder: 'Mahakal AG',        category: 'AG',  monthRaw: 'May-26', maxAmp: 145, dateRaw: '03-05-2026', timeRaw: '18:00' },
+    ];
+
+    /* =========================================================================
+       2. APPLICATION STATE & COLOR PALETTE
+       ========================================================================= */
+    const BASE_PALETTE = [
+      '#2563eb', '#e11d48', '#059669', '#d97706', '#7c3aed', '#0891b2',
+      '#ea580c', '#4f46e5', '#0d9488', '#db2777', '#65a30d', '#0284c7',
+      '#9333ea', '#dc2626', '#ca8a04', '#16a34a', '#2563eb', '#be185d'
+    ];
+
+    const state = {
+      rawData: [],
+      allSubStations: [],
+      allCategories: [],
+      allFeeders: [],
+      allMonths: [], // Array of { key: 'YYYY-MM', label: 'MMM-YY' } sorted chronologically
+      feederColorMap: new Map(),
+
+      // Active Filters
+      selectedSubStation: 'ALL',
+      selectedCategory: 'ALL',
+      selectedFeeders: new Set(),
+      feederSearch: '',
+      fromMonth: '',
+      toMonth: '',
+      activePreset: 'all',
+
+      // Chart & Table Modes
+      primaryChartType: 'bar',      // 'bar' | 'line'
+      breakdownMode: 'substation',  // 'substation' | 'category'
+      activeTableTab: 'detailed',   // 'detailed' | 'pivot'
+      tableSearch: '',
+      sortCol: 'srNo',
+      sortDir: 'asc',
+    };
+
+    let monthFeederChart = null;
+    let feederRankingChart = null;
+    let breakdownChart = null;
+
+    /* =========================================================================
+       3. ROBUST DATE, MONTH, TIME & EXCEL PARSING UTILITIES
+       ========================================================================= */
+    const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MONTH_LOOKUP = {
+      jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+      apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+      aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10,
+      nov: 11, november: 11, dec: 12, december: 12
+    };
+
+    /**
+     * Convert Excel serial date number to JS Date (UTC)
+     */
+    function excelSerialToDate(serial) {
+      const utcDays = Math.floor(serial - 25569);
+      const utcValue = utcDays * 86400;
+      return new Date(utcValue * 1000);
+    }
+
+    /**
+     * Parse Month into { key: 'YYYY-MM', label: 'MMM-YY' }
+     * Handles: 'Mar-26', 'Mar-2026', 'March 2026', '2026-03', '03-2026', Excel serial numbers, Date objects
+     */
+    function parseMonthValue(val) {
+      if (val === null || val === undefined || val === '') return null;
+
+      let year = null;
+      let month = null;
+
+      if (val instanceof Date && !isNaN(val)) {
+        year = val.getFullYear();
+        month = val.getMonth() + 1;
+      } else if (typeof val === 'number' && val > 20000 && val < 90000) {
+        const d = excelSerialToDate(val);
+        year = d.getUTCFullYear();
+        month = d.getUTCMonth() + 1;
+      } else {
+        const str = String(val).trim();
+
+        // Format: YYYY-MM or YYYY/MM
+        let m = str.match(/^(\d{4})[-/](\d{1,2})$/);
+        if (m) {
+          year = parseInt(m[1], 10);
+          month = parseInt(m[2], 10);
+        }
+
+        // Format: MM-YYYY or MM/YYYY
+        if (!year) {
+          m = str.match(/^(\d{1,2})[-/](\d{4})$/);
+          if (m) {
+            month = parseInt(m[1], 10);
+            year = parseInt(m[2], 10);
+          }
+        }
+
+        // Format: Mar-26, Mar-2026, March 2026, Mar 26
+        if (!year) {
+          m = str.match(/^([A-Za-z]+)[-\s,/]+(\d{2,4})$/);
+          if (m) {
+            const monNum = MONTH_LOOKUP[m[1].toLowerCase()];
+            if (monNum) {
+              month = monNum;
+              year = parseInt(m[2], 10);
+              if (year < 100) year += 2000;
+            }
+          }
+        }
+
+        // Format: 26-Mar or 2026-Mar
+        if (!year) {
+          m = str.match(/^(\d{2,4})[-\s,/]+([A-Za-z]+)$/);
+          if (m) {
+            const monNum = MONTH_LOOKUP[m[2].toLowerCase()];
+            if (monNum) {
+              month = monNum;
+              year = parseInt(m[1], 10);
+              if (year < 100) year += 2000;
+            }
+          }
+        }
+      }
+
+      if (!year || !month || month < 1 || month > 12) return null;
+      const key = `${year}-${String(month).padStart(2, '0')}`;
+      const label = `${MONTH_NAMES[month - 1]}-${String(year).slice(-2)}`;
+      return { key, label };
+    }
+
+    /**
+     * Format Date of Max AMP (handles DD-MM-YYYY strings, Date objects, Excel serial numbers)
+     */
+    function formatDateValue(val) {
+      if (val === null || val === undefined || val === '') return '--';
+      if (val instanceof Date && !isNaN(val)) {
+        const dd = String(val.getDate()).padStart(2, '0');
+        const mm = String(val.getMonth() + 1).padStart(2, '0');
+        return `${dd}-${mm}-${val.getFullYear()}`;
+      }
+      if (typeof val === 'number' && val > 20000 && val < 90000) {
+        const d = excelSerialToDate(val);
+        const dd = String(d.getUTCDate()).padStart(2, '0');
+        const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+        return `${dd}-${mm}-${d.getUTCFullYear()}`;
+      }
+      return String(val).trim();
+    }
+
+    /**
+     * Format Time of Max AMP (handles HH:MM strings, Date objects, Excel fractional day e.g. 0.75 -> 18:00)
+     */
+    function formatTimeValue(val) {
+      if (val === null || val === undefined || val === '') return '--';
+      if (val instanceof Date && !isNaN(val)) {
+        return `${String(val.getHours()).padStart(2, '0')}:${String(val.getMinutes()).padStart(2, '0')}`;
+      }
+      if (typeof val === 'number' && val >= 0 && val < 1) {
+        const totalMinutes = Math.round(val * 24 * 60);
+        const hrs = Math.floor(totalMinutes / 60) % 24;
+        const mins = totalMinutes % 60;
+        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+      }
+      return String(val).trim();
+    }
+
+    /**
+     * Normalize raw row objects into our internal schema
+     */
+    function normalizeRecord(raw, idx) {
+      const parsedMonth = parseMonthValue(raw.monthRaw);
+      const amp = parseFloat(String(raw.maxAmp).replace(/[^0-9.-]/g, ''));
+      if (!raw.feeder || !parsedMonth || isNaN(amp)) return null;
+
+      return {
+        srNo: raw.srNo !== undefined && raw.srNo !== '' ? raw.srNo : idx + 1,
+        subStation: String(raw.subStation || 'Unknown SS').trim(),
+        feeder: String(raw.feeder).trim(),
+        category: String(raw.category || 'Other').trim().toUpperCase(),
+        monthKey: parsedMonth.key,
+        monthLabel: parsedMonth.label,
+        maxAmp: amp,
+        dateStr: formatDateValue(raw.dateRaw),
+        timeStr: formatTimeValue(raw.timeRaw),
+      };
+    }
+
+    /**
+     * Map arbitrary Excel/CSV headers (case-insensitive, whitespace-tolerant) to our 8 columns
+     */
+    function mapSheetRowsToRecords(jsonRows) {
+      if (!jsonRows || jsonRows.length === 0) return [];
+
+      const findKey = (obj, patterns) => {
+        const keys = Object.keys(obj);
+        for (const p of patterns) {
+          const found = keys.find((k) => p.test(k.toLowerCase().replace(/\s+/g, ' ').trim()));
+          if (found) return found;
+        }
+        return null;
+      };
+
+      const sample = jsonRows[0];
+      const kSr   = findKey(sample, [/^sr\.?\s*no\.?$/, /^s\.?\s*no\.?$/, /^serial/]);
+      const kSS   = findKey(sample, [/sub\s*station/, /^ss\b/, /station/]);
+      const kFdr  = findKey(sample, [/feeder\s*name/, /^feeder$/]);
+      const kCat  = findKey(sample, [/feeder\s*cat/, /category/, /^cat$/]);
+      const kMon  = findKey(sample, [/^month$/]);
+      const kAmp  = findKey(sample, [/max\s*amp/, /ampere/, /^amp/]);
+      const kDate = findKey(sample, [/date\s*of\s*max/, /^date$/]);
+      const kTime = findKey(sample, [/time\s*of\s*max/, /^time$/]);
+
+      if (!kFdr || !kMon || !kAmp) {
+        throw new Error('Required columns not found. Please ensure headers include: Feeder Name, Month, and Max AMP.');
+      }
+
+      const records = [];
+      jsonRows.forEach((row, i) => {
+        const rec = normalizeRecord({
+          srNo: kSr ? row[kSr] : i + 1,
+          subStation: kSS ? row[kSS] : 'Unspecified SS',
+          feeder: row[kFdr],
+          category: kCat ? row[kCat] : 'GEN',
+          monthRaw: row[kMon],
+          maxAmp: row[kAmp],
+          dateRaw: kDate ? row[kDate] : '--',
+          timeRaw: kTime ? row[kTime] : '--',
+        }, i);
+        if (rec) records.push(rec);
+      });
+
+      return records;
+    }
+
+    /**
+     * Get distinct color for any feeder index (scales smoothly beyond 18 feeders)
+     */
+    function getFeederColor(index) {
+      if (index < BASE_PALETTE.length) return BASE_PALETTE[index];
+      const hue = (index * 137.508) % 360;
+      return `hsl(${Math.round(hue)}, 68%, 46%)`;
+    }
+
+    /**
+     * Non-blocking toast notification
+     */
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3400);
+    }
+
+    /* =========================================================================
+       4. DATASET LOADING & FILTERING LOGIC
+       ========================================================================= */
+    function loadDataset(records, sourceLabel, isLive = false) {
+      state.rawData = records;
+
+      // Unique sorted metadata
+      state.allSubStations = [...new Set(records.map((r) => r.subStation))].sort();
+      state.allCategories  = [...new Set(records.map((r) => r.category))].sort();
+      state.allFeeders     = [...new Set(records.map((r) => r.feeder))].sort();
+
+      const monthMap = new Map();
+      records.forEach((r) => {
+        if (!monthMap.has(r.monthKey)) monthMap.set(r.monthKey, r.monthLabel);
+      });
+      state.allMonths = Array.from(monthMap.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([key, label]) => ({ key, label }));
+
+      // Assign stable colors per feeder
+      state.feederColorMap.clear();
+      state.allFeeders.forEach((f, idx) => state.feederColorMap.set(f, getFeederColor(idx)));
+
+      // Reset filters to full scope
+      state.selectedSubStation = 'ALL';
+      state.selectedCategory = 'ALL';
+      state.selectedFeeders = new Set(state.allFeeders);
+      state.feederSearch = '';
+      state.fromMonth = state.allMonths[0]?.key || '';
+      state.toMonth = state.allMonths[state.allMonths.length - 1]?.key || '';
+      state.activePreset = 'all';
+
+      // Update source badge
+      const badge = document.getElementById('dataSourceBadge');
+      badge.textContent = sourceLabel;
+      badge.className = isLive ? 'source-badge is-live' : 'source-badge';
+
+      renderFilterControls();
+      refreshDashboard();
+    }
+
+    /**
+     * Feeders eligible under current Sub Station & Category filters
+     */
+    function getEligibleFeeders() {
+      const set = new Set();
+      state.rawData.forEach((r) => {
+        const ssOk  = state.selectedSubStation === 'ALL' || r.subStation === state.selectedSubStation;
+        const catOk = state.selectedCategory === 'ALL' || r.category === state.selectedCategory;
+        if (ssOk && catOk) set.add(r.feeder);
+      });
+      return [...set].sort();
+    }
+
+    /**
+     * Filtered records matching all active filters
+     */
+    function getFilteredData() {
+      return state.rawData.filter((r) => {
+        if (state.selectedSubStation !== 'ALL' && r.subStation !== state.selectedSubStation) return false;
+        if (state.selectedCategory !== 'ALL' && r.category !== state.selectedCategory) return false;
+        if (!state.selectedFeeders.has(r.feeder)) return false;
+        if (state.fromMonth && r.monthKey < state.fromMonth) return false;
+        if (state.toMonth && r.monthKey > state.toMonth) return false;
+        return true;
+      });
+    }
+
+    /* =========================================================================
+       5. RENDERING: FILTER CONTROLS
+       ========================================================================= */
+    function renderFilterControls() {
+      // 1. Sub Station Dropdown
+      const ssSelect = document.getElementById('subStationSelect');
+      ssSelect.innerHTML = `<option value="ALL">All Sub Stations (${state.allSubStations.length})</option>` +
+        state.allSubStations.map((ss) => `<option value="${escapeHtml(ss)}">${escapeHtml(ss)}</option>`).join('');
+      ssSelect.value = state.selectedSubStation;
+
+      // 2. Category Pills
+      const catWrap = document.getElementById('categoryPills');
+      const cats = ['ALL', ...state.allCategories];
+      catWrap.innerHTML = cats.map((cat) => `
+        <button type="button" class="pill-btn ${state.selectedCategory === cat ? 'active' : ''}" data-cat="${escapeHtml(cat)}">
+          ${cat === 'ALL' ? 'All' : escapeHtml(cat)}
+        </button>
+      `).join('');
+
+      catWrap.querySelectorAll('.pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedCategory = btn.dataset.cat;
+          // Auto-sync selected feeders to eligible feeders for smooth UX
+          state.selectedFeeders = new Set(getEligibleFeeders());
+          renderFilterControls();
+          refreshDashboard();
+        });
+      });
+
+      // 3. Feeder Multi-Select List & Chips
+      renderFeederDropdown();
+
+      // 4. Month Range Selects
+      const fromSel = document.getElementById('fromMonthSelect');
+      const toSel   = document.getElementById('toMonthSelect');
+      const opts = state.allMonths.map((m) => `<option value="${m.key}">${m.label} (${m.key})</option>`).join('');
+      fromSel.innerHTML = opts;
+      toSel.innerHTML = opts;
+      fromSel.value = state.fromMonth;
+      toSel.value = state.toMonth;
+
+      // 5. Preset Pills Highlight
+      document.querySelectorAll('#monthPresets .preset-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.preset === state.activePreset);
+      });
+    }
+
+    function renderFeederDropdown() {
+      const eligible = getEligibleFeeders();
+      const query = state.feederSearch.trim().toLowerCase();
+
+      // Map feeder -> substation for display hint
+      const feederMeta = new Map();
+      state.rawData.forEach((r) => {
+        if (!feederMeta.has(r.feeder)) feederMeta.set(r.feeder, `${r.subStation} • ${r.category}`);
+      });
+
+      const visibleFeeders = eligible.filter((f) => {
+        if (!query) return true;
+        return f.toLowerCase().includes(query) || (feederMeta.get(f) || '').toLowerCase().includes(query);
+      });
+
+      const listEl = document.getElementById('feederCheckboxList');
+      if (visibleFeeders.length === 0) {
+        listEl.innerHTML = `<div style="padding:12px; text-align:center; font-size:0.8rem; color:var(--text-muted)">No feeders match search</div>`;
+      } else {
+        listEl.innerHTML = visibleFeeders.map((f) => {
+          const checked = state.selectedFeeders.has(f) ? 'checked' : '';
+          const color = state.feederColorMap.get(f);
+          return `
+            <label class="multiselect-item">
+              <input type="checkbox" value="${escapeHtml(f)}" ${checked} />
+              <span class="color-dot" style="background:${color}"></span>
+              <span>${escapeHtml(f)}</span>
+              <span class="feeder-meta-tag">${escapeHtml(feederMeta.get(f) || '')}</span>
+            </label>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+          cb.addEventListener('change', (e) => {
+            if (e.target.checked) state.selectedFeeders.add(e.target.value);
+            else state.selectedFeeders.delete(e.target.value);
+            updateFeederSelectionSummary();
+            refreshDashboard();
+          });
+        });
+      }
+
+      updateFeederSelectionSummary();
+    }
+
+    function updateFeederSelectionSummary() {
+      const eligible = getEligibleFeeders();
+      const selectedEligible = eligible.filter((f) => state.selectedFeeders.has(f));
+
+      const badge = document.getElementById('feederCountBadge');
+      const label = document.getElementById('feederDropdownLabel');
+
+      if (selectedEligible.length === 0) {
+        badge.textContent = '0 Selected';
+        label.textContent = 'No feeders selected';
+      } else if (selectedEligible.length === eligible.length) {
+        badge.textContent = `All (${eligible.length})`;
+        label.textContent = `All ${eligible.length} Feeders Selected`;
+      } else {
+        badge.textContent = `${selectedEligible.length} of ${eligible.length}`;
+        label.textContent = `${selectedEligible.length} Feeder(s) Selected`;
+      }
+
+      // Render chips (up to 8 individually, then "+N more")
+      const chipsWrap = document.getElementById('selectedFeederChips');
+      const maxChips = 8;
+      const shown = selectedEligible.slice(0, maxChips);
+      let html = shown.map((f) => `
+        <span class="feeder-chip">
+          <span class="color-dot" style="background:${state.feederColorMap.get(f)}"></span>
+          ${escapeHtml(f)}
+          <button type="button" data-remove-feeder="${escapeHtml(f)}" aria-label="Remove ${escapeHtml(f)}">&times;</button>
+        </span>
+      `).join('');
+
+      if (selectedEligible.length > maxChips) {
+        html += `<span class="feeder-chip">+${selectedEligible.length - maxChips} more</span>`;
+      }
+      chipsWrap.innerHTML = html;
+
+      chipsWrap.querySelectorAll('button[data-remove-feeder]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedFeeders.delete(btn.dataset.removeFeeder);
+          renderFeederDropdown();
+          refreshDashboard();
+        });
+      });
+    }
+
+    /* =========================================================================
+       6. RENDERING: KPI CARDS
+       ========================================================================= */
+    function renderKpis(filtered) {
+      document.getElementById('filteredRecordPill').textContent =
+        `Showing ${filtered.length} of ${state.rawData.length} records`;
+
+      const peakValEl  = document.getElementById('kpiPeakVal');
+      const peakSubEl  = document.getElementById('kpiPeakSub');
+      const avgValEl   = document.getElementById('kpiAvgVal');
+      const avgSubEl   = document.getElementById('kpiAvgSub');
+      const scopeValEl = document.getElementById('kpiScopeVal');
+      const scopeSubEl = document.getElementById('kpiScopeSub');
+      const monthValEl = document.getElementById('kpiMonthVal');
+      const monthSubEl = document.getElementById('kpiMonthSub');
+
+      if (filtered.length === 0) {
+        peakValEl.innerHTML  = `--<span class="kpi-unit">A</span>`;
+        peakSubEl.textContent = 'No matching readings';
+        avgValEl.innerHTML   = `--<span class="kpi-unit">A</span>`;
+        avgSubEl.textContent = 'Min – Max spread: --';
+        scopeValEl.textContent = '0 / 0';
+        scopeSubEl.textContent = '0 Feeders across 0 Sub Stations';
+        monthValEl.textContent = '--';
+        monthSubEl.textContent = '0 filtered readings';
+        return;
+      }
+
+      // 1. Peak & Min & Avg
+      let maxVal = -Infinity;
+      let minVal = Infinity;
+      let sum = 0;
+
+      filtered.forEach((r) => {
+        if (r.maxAmp > maxVal) maxVal = r.maxAmp;
+        if (r.maxAmp < minVal) minVal = r.maxAmp;
+        sum += r.maxAmp;
+      });
+
+      const peakRows = filtered.filter((r) => r.maxAmp === maxVal);
+      const uniquePeakFeeders = [...new Set(peakRows.map((r) => r.feeder))];
+      const firstPeak = peakRows[0];
+
+      peakValEl.innerHTML = `${maxVal}<span class="kpi-unit">A</span>`;
+      peakSubEl.innerHTML = `<strong>${escapeHtml(uniquePeakFeeders.join(', '))}</strong><br>${escapeHtml(firstPeak.subStation)} &bull; ${firstPeak.monthLabel} (${firstPeak.dateStr} ${firstPeak.timeStr})`;
+
+      // 2. Average
+      const avg = sum / filtered.length;
+      avgValEl.innerHTML = `${avg.toFixed(1)}<span class="kpi-unit">A</span>`;
+      avgSubEl.innerHTML = `Min – Max spread: <strong>${minVal} A – ${maxVal} A</strong>`;
+
+      // 3. Scope
+      const uniqFeeders = new Set(filtered.map((r) => r.feeder));
+      const uniqSS      = new Set(filtered.map((r) => r.subStation));
+      const catCounts   = {};
+      filtered.forEach((r) => {
+        if (!catCounts[r.category]) catCounts[r.category] = new Set();
+        catCounts[r.category].add(r.feeder);
+      });
+      const catSummary = Object.entries(catCounts).map(([c, s]) => `${c}: ${s.size}`).join(' • ');
+
+      scopeValEl.textContent = `${uniqFeeders.size} / ${uniqSS.size}`;
+      scopeSubEl.innerHTML = `<strong>${uniqFeeders.size}</strong> Feeder(s) &bull; <strong>${uniqSS.size}</strong> Sub Station(s)<br>${escapeHtml(catSummary)}`;
+
+      // 4. Peak Load Month
+      const monthPeaks = new Map();
+      filtered.forEach((r) => {
+        const cur = monthPeaks.get(r.monthKey) || { label: r.monthLabel, max: -Infinity, sum: 0, count: 0 };
+        if (r.maxAmp > cur.max) cur.max = r.maxAmp;
+        cur.sum += r.maxAmp;
+        cur.count += 1;
+        monthPeaks.set(r.monthKey, cur);
+      });
+
+      let bestMonth = null;
+      monthPeaks.forEach((v) => {
+        if (!bestMonth || v.max > bestMonth.max || (v.max === bestMonth.max && (v.sum / v.count) > (bestMonth.sum / bestMonth.count))) {
+          bestMonth = v;
+        }
+      });
+
+      monthValEl.textContent = bestMonth ? bestMonth.label : '--';
+      monthSubEl.innerHTML = `Peak: <strong>${bestMonth.max} A</strong> (Avg ${(bestMonth.sum / bestMonth.count).toFixed(1)} A)<br>${filtered.length} filtered reading(s)`;
+    }
+
+    /* =========================================================================
+       7. RENDERING: INTERACTIVE CHARTS (Chart.js)
+       ========================================================================= */
+    function getChartThemeColors() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      return {
+        text: isDark ? '#cbd5e1' : '#475569',
+        grid: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.06)',
+        tooltipBg: isDark ? '#1e293b' : '#0f172a',
+      };
+    }
+
+    function renderCharts(filtered) {
+      const theme = getChartThemeColors();
+      renderPrimaryChart(filtered, theme);
+      renderFeederRankingChart(filtered, theme);
+      renderBreakdownChart(filtered, theme);
+    }
+
+    /**
+     * Primary Chart: Month-Wise Max Ampere by Feeder (Bar or Line)
+     */
+    function renderPrimaryChart(filtered, theme) {
+      const ctx = document.getElementById('monthFeederChart').getContext('2d');
+      if (monthFeederChart) monthFeederChart.destroy();
+
+      const monthsInRange = state.allMonths.filter(
+        (m) => (!state.fromMonth || m.key >= state.fromMonth) && (!state.toMonth || m.key <= state.toMonth)
+      );
+      const labels = monthsInRange.map((m) => m.label);
+
+      const activeFeeders = [...new Set(filtered.map((r) => r.feeder))].sort();
+
+      // Lookup map: `${feeder}__${monthKey}` -> record
+      const recordLookup = new Map();
+      filtered.forEach((r) => {
+        const key = `${r.feeder}__${r.monthKey}`;
+        const existing = recordLookup.get(key);
+        if (!existing || r.maxAmp > existing.maxAmp) {
+          recordLookup.set(key, r);
+        }
+      });
+
+      const isBar = state.primaryChartType === 'bar';
+
+      const datasets = activeFeeders.map((feeder) => {
+        const color = state.feederColorMap.get(feeder);
+        const data = monthsInRange.map((m) => {
+          const rec = recordLookup.get(`${feeder}__${m.key}`);
+          return rec ? rec.maxAmp : null;
+        });
+
+        return {
+          label: feeder,
+          data,
+          backgroundColor: isBar ? color : color + '22',
+          borderColor: color,
+          borderWidth: isBar ? 0 : 2.6,
+          borderRadius: isBar ? 6 : 0,
+          tension: 0.3,
+          pointRadius: isBar ? 0 : 4.5,
+          pointHoverRadius: 7,
+          maxBarThickness: 38,
+        };
+      });
+
+      monthFeederChart = new Chart(ctx, {
+        type: state.primaryChartType,
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: theme.text, usePointStyle: true, boxWidth: 8, padding: 16, font: { size: 11.5, weight: '600' } }
+            },
+            tooltip: {
+              backgroundColor: theme.tooltipBg,
+              padding: 12,
+              cornerRadius: 10,
+              callbacks: {
+                label: (item) => {
+                  const feeder = item.dataset.label;
+                  const mKey = monthsInRange[item.dataIndex]?.key;
+                  const rec = recordLookup.get(`${feeder}__${mKey}`);
+                  if (!rec) return `${feeder}: N/A`;
+                  return `${feeder}: ${rec.maxAmp} A  (${rec.subStation} | ${rec.category} | ${rec.dateStr} ${rec.timeStr})`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: theme.text, font: { size: 11.5, weight: '600' } }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, font: { size: 11 } },
+              title: { display: true, text: 'Maximum Ampere (A)', color: theme.text, font: { size: 11.5, weight: '700' } }
+            }
+          }
+        }
+      });
+    }
+
+    /**
+     * Secondary Left Chart: Feeder-Wise Peak Ampere Ranking (Horizontal Bar)
+     */
+    function renderFeederRankingChart(filtered, theme) {
+      const ctx = document.getElementById('feederRankingChart').getContext('2d');
+      if (feederRankingChart) feederRankingChart.destroy();
+
+      const peakMap = new Map();
+      filtered.forEach((r) => {
+        const cur = peakMap.get(r.feeder);
+        if (!cur || r.maxAmp > cur.maxAmp) peakMap.set(r.feeder, r);
+      });
+
+      const sorted = Array.from(peakMap.values()).sort((a, b) => b.maxAmp - a.maxAmp);
+
+      feederRankingChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: sorted.map((r) => r.feeder),
+          datasets: [{
+            label: 'Peak Max AMP (A)',
+            data: sorted.map((r) => r.maxAmp),
+            backgroundColor: sorted.map((r) => state.feederColorMap.get(r.feeder)),
+            borderRadius: 7,
+            barPercentage: 0.65,
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: theme.tooltipBg,
+              padding: 11,
+              cornerRadius: 9,
+              callbacks: {
+                label: (item) => {
+                  const rec = sorted[item.dataIndex];
+                  return `Peak: ${rec.maxAmp} A  (${rec.monthLabel} • ${rec.dateStr} ${rec.timeStr})`;
+                },
+                afterLabel: (item) => {
+                  const rec = sorted[item.dataIndex];
+                  return `Sub Station: ${rec.subStation} | Category: ${rec.category}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, font: { size: 11 } },
+              title: { display: true, text: 'Peak Ampere (A)', color: theme.text, font: { size: 11, weight: '700' } }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: theme.text, font: { size: 11.5, weight: '600' } }
+            }
+          }
+        }
+      });
+    }
+
+    /**
+     * Secondary Right Chart: Sub Station vs Category Breakdown (Peak & Avg)
+     */
+    function renderBreakdownChart(filtered, theme) {
+      const ctx = document.getElementById('breakdownChart').getContext('2d');
+      if (breakdownChart) breakdownChart.destroy();
+
+      const isSS = state.breakdownMode === 'substation';
+      document.getElementById('breakdownChartTitle').textContent = isSS
+        ? 'Sub Station Peak vs Average AMP'
+        : 'Category-Wise Peak vs Average AMP';
+      document.getElementById('breakdownChartSub').textContent = isSS
+        ? 'Comparing peak and mean load across substations'
+        : 'Comparing peak and mean load across feeder categories';
+
+      const groups = new Map();
+      filtered.forEach((r) => {
+        const key = isSS ? r.subStation : r.category;
+        const g = groups.get(key) || { max: -Infinity, sum: 0, count: 0 };
+        if (r.maxAmp > g.max) g.max = r.maxAmp;
+        g.sum += r.maxAmp;
+        g.count += 1;
+        groups.set(key, g);
+      });
+
+      const sortedKeys = Array.from(groups.keys()).sort((a, b) => groups.get(b).max - groups.get(a).max);
+      const peakVals = sortedKeys.map((k) => groups.get(k).max);
+      const avgVals  = sortedKeys.map((k) => Number((groups.get(k).sum / groups.get(k).count).toFixed(1)));
+
+      breakdownChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: sortedKeys,
+          datasets: [
+            {
+              label: 'Peak AMP (A)',
+              data: peakVals,
+              backgroundColor: '#2563eb',
+              borderRadius: 6,
+              maxBarThickness: 36,
+            },
+            {
+              label: 'Average AMP (A)',
+              data: avgVals,
+              backgroundColor: '#f59e0b',
+              borderRadius: 6,
+              maxBarThickness: 36,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: theme.text, usePointStyle: true, boxWidth: 8, font: { size: 11.5, weight: '600' } }
+            },
+            tooltip: {
+              backgroundColor: theme.tooltipBg,
+              padding: 10,
+              cornerRadius: 8,
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: theme.text, font: { size: 11.5, weight: '600' } }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, font: { size: 11 } },
+              title: { display: true, text: 'Ampere (A)', color: theme.text, font: { size: 11, weight: '700' } }
+            }
+          }
+        }
+      });
+    }
+
+    /* =========================================================================
+       8. RENDERING: DUAL-MODE DATA EXPLORER (Detailed Table & Pivot Matrix)
+       ========================================================================= */
+    function renderDataExplorer(filtered) {
+      const container = document.getElementById('tableContainer');
+      const searchWrap = document.getElementById('tableSearchWrap');
+      searchWrap.style.display = state.activeTableTab === 'detailed' ? 'block' : 'none';
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <h3>No readings match your current filters</h3>
+            <p>Try expanding the month range or selecting additional feeders.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="emptyResetBtn">Reset All Filters</button>
+          </div>
+        `;
+        document.getElementById('emptyResetBtn').addEventListener('click', resetAllFilters);
+        return;
+      }
+
+      if (state.activeTableTab === 'detailed') {
+        renderDetailedTable(filtered, container);
+      } else {
+        renderPivotMatrix(filtered, container);
+      }
+    }
+
+    function getCategoryBadgeClass(cat) {
+      const c = String(cat).toUpperCase();
+      if (c === 'JGY') return 'cat-jgy';
+      if (c === 'AG') return 'cat-ag';
+      return 'cat-other';
+    }
+
+    function renderDetailedTable(filtered, container) {
+      const q = state.tableSearch.trim().toLowerCase();
+      let rows = filtered.filter((r) => {
+        if (!q) return true;
+        return (
+          String(r.srNo).includes(q) ||
+          r.subStation.toLowerCase().includes(q) ||
+          r.feeder.toLowerCase().includes(q) ||
+          r.category.toLowerCase().includes(q) ||
+          r.monthLabel.toLowerCase().includes(q) ||
+          String(r.maxAmp).includes(q) ||
+          r.dateStr.toLowerCase().includes(q) ||
+          r.timeStr.toLowerCase().includes(q)
+        );
+      });
+
+      // Sort
+      rows = [...rows].sort((a, b) => {
+        let cmp = 0;
+        switch (state.sortCol) {
+          case 'srNo':       cmp = Number(a.srNo) - Number(b.srNo); break;
+          case 'subStation': cmp = a.subStation.localeCompare(b.subStation); break;
+          case 'feeder':     cmp = a.feeder.localeCompare(b.feeder); break;
+          case 'category':   cmp = a.category.localeCompare(b.category); break;
+          case 'monthKey':   cmp = a.monthKey.localeCompare(b.monthKey); break;
+          case 'maxAmp':     cmp = a.maxAmp - b.maxAmp; break;
+          case 'dateStr':    cmp = a.dateStr.localeCompare(b.dateStr); break;
+          case 'timeStr':    cmp = a.timeStr.localeCompare(b.timeStr); break;
+        }
+        return state.sortDir === 'asc' ? cmp : -cmp;
+      });
+
+      const maxAmpRef = Math.max(...filtered.map((r) => r.maxAmp), 1);
+
+      const arrow = (col) => {
+        if (state.sortCol !== col) return '<span style="opacity:0.35; margin-left:4px;">↕</span>';
+        return `<span style="color:var(--accent-blue); margin-left:4px;">${state.sortDir === 'asc' ? '↑' : '↓'}</span>`;
+      };
+
+      const tbodyHtml = rows.length === 0
+        ? `<tr><td colspan="8" style="text-align:center; padding:28px; color:var(--text-muted)">No rows match "${escapeHtml(state.tableSearch)}"</td></tr>`
+        : rows.map((r) => {
+            const pct = Math.min(100, Math.round((r.maxAmp / maxAmpRef) * 100));
+            const barColor = pct >= 85 ? '#e11d48' : pct >= 65 ? '#f59e0b' : '#2563eb';
+            return `
+              <tr>
+                <td class="num-cell" style="color:var(--text-muted)">${escapeHtml(String(r.srNo))}</td>
+                <td>${escapeHtml(r.subStation)}</td>
+                <td>
+                  <div style="display:flex; align-items:center; gap:8px; font-weight:600;">
+                    <span class="color-dot" style="background:${state.feederColorMap.get(r.feeder)}"></span>
+                    ${escapeHtml(r.feeder)}
+                  </div>
+                </td>
+                <td><span class="cat-badge ${getCategoryBadgeClass(r.category)}">${escapeHtml(r.category)}</span></td>
+                <td>${escapeHtml(r.monthLabel)}</td>
+                <td>
+                  <div class="amp-cell">
+                    <span class="amp-val">${r.maxAmp} A</span>
+                    <div class="amp-bar-track">
+                      <div class="amp-bar-fill" style="width:${pct}%; background:${barColor}"></div>
+                    </div>
+                  </div>
+                </td>
+                <td>${escapeHtml(r.dateStr)}</td>
+                <td>${escapeHtml(r.timeStr)}</td>
+              </tr>
+            `;
+          }).join('');
+
+      container.innerHTML = `
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="sortable num-cell" data-sort="srNo">Sr No.${arrow('srNo')}</th>
+              <th class="sortable" data-sort="subStation">Sub Station Name${arrow('subStation')}</th>
+              <th class="sortable" data-sort="feeder">Feeder Name${arrow('feeder')}</th>
+              <th class="sortable" data-sort="category">Feeder Category${arrow('category')}</th>
+              <th class="sortable" data-sort="monthKey">Month${arrow('monthKey')}</th>
+              <th class="sortable" data-sort="maxAmp">Max AMP${arrow('maxAmp')}</th>
+              <th class="sortable" data-sort="dateStr">Date of Max AMP${arrow('dateStr')}</th>
+              <th class="sortable" data-sort="timeStr">Time of Max AMP${arrow('timeStr')}</th>
+            </tr>
+          </thead>
+          <tbody>${tbodyHtml}</tbody>
+        </table>
+      `;
+
+      container.querySelectorAll('th.sortable').forEach((th) => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.sort;
+          if (state.sortCol === col) {
+            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortCol = col;
+            state.sortDir = col === 'maxAmp' ? 'desc' : 'asc';
+          }
+          renderDetailedTable(filtered, container);
+        });
+      });
+    }
+
+    /**
+     * Feeder x Month Pivot Matrix with Heat-Tinted Cells
+     */
+    function renderPivotMatrix(filtered, container) {
+      const monthsInRange = state.allMonths.filter(
+        (m) => (!state.fromMonth || m.key >= state.fromMonth) && (!state.toMonth || m.key <= state.toMonth)
+      );
+
+      // Group by Feeder
+      const feederMap = new Map();
+      let globalMin = Infinity;
+      let globalMax = -Infinity;
+
+      filtered.forEach((r) => {
+        if (r.maxAmp < globalMin) globalMin = r.maxAmp;
+        if (r.maxAmp > globalMax) globalMax = r.maxAmp;
+
+        if (!feederMap.has(r.feeder)) {
+          feederMap.set(r.feeder, {
+            subStation: r.subStation,
+            feeder: r.feeder,
+            category: r.category,
+            months: new Map(),
+          });
+        }
+        const entry = feederMap.get(r.feeder);
+        const existing = entry.months.get(r.monthKey);
+        if (!existing || r.maxAmp > existing.maxAmp) {
+          entry.months.set(r.monthKey, r);
+        }
+      });
+
+      const heatStyle = (val) => {
+        const ratio = globalMax === globalMin ? 0.5 : (val - globalMin) / (globalMax - globalMin);
+        if (ratio >= 0.75) return 'background:var(--accent-rose-soft); color:var(--accent-rose);';
+        if (ratio >= 0.4)  return 'background:var(--accent-amber-soft); color:var(--accent-amber);';
+        return 'background:var(--accent-blue-soft); color:var(--accent-blue);';
+      };
+
+      const rows = Array.from(feederMap.values()).sort((a, b) => a.subStation.localeCompare(b.subStation) || a.feeder.localeCompare(b.feeder));
+
+      const headerMonths = monthsInRange.map((m) => `<th style="text-align:center">${m.label}</th>`).join('');
+
+      const bodyHtml = rows.map((row) => {
+        let peak = -Infinity;
+        let sum = 0;
+        let count = 0;
+
+        const monthCells = monthsInRange.map((m) => {
+          const rec = row.months.get(m.key);
+          if (!rec) return `<td style="text-align:center; color:var(--text-muted)">—</td>`;
+          if (rec.maxAmp > peak) peak = rec.maxAmp;
+          sum += rec.maxAmp;
+          count += 1;
+          const tip = `${rec.feeder} (${m.label}): ${rec.maxAmp} A on ${rec.dateStr} at ${rec.timeStr}`;
+          return `
+            <td style="text-align:center">
+              <span class="pivot-cell" style="${heatStyle(rec.maxAmp)}" title="${escapeHtml(tip)}">${rec.maxAmp}</span>
+            </td>
+          `;
+        }).join('');
+
+        const avg = count > 0 ? (sum / count).toFixed(1) : '--';
+
+        return `
+          <tr>
+            <td>${escapeHtml(row.subStation)}</td>
+            <td style="font-weight:600">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="color-dot" style="background:${state.feederColorMap.get(row.feeder)}"></span>
+                ${escapeHtml(row.feeder)}
+              </div>
+            </td>
+            <td><span class="cat-badge ${getCategoryBadgeClass(row.category)}">${escapeHtml(row.category)}</span></td>
+            ${monthCells}
+            <td class="num-cell" style="font-weight:800">${peak > -Infinity ? peak + ' A' : '--'}</td>
+            <td class="num-cell" style="font-weight:600; color:var(--text-secondary)">${avg} A</td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Sub Station Name</th>
+              <th>Feeder Name</th>
+              <th>Category</th>
+              ${headerMonths}
+              <th class="num-cell">Peak AMP</th>
+              <th class="num-cell">Avg AMP</th>
+            </tr>
+          </thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function refreshDashboard() {
+      const filtered = getFilteredData();
+      renderKpis(filtered);
+      renderCharts(filtered);
+      renderDataExplorer(filtered);
+    }
+
+    function resetAllFilters() {
+      state.selectedSubStation = 'ALL';
+      state.selectedCategory = 'ALL';
+      state.selectedFeeders = new Set(state.allFeeders);
+      state.feederSearch = '';
+      document.getElementById('feederSearchInput').value = '';
+      state.fromMonth = state.allMonths[0]?.key || '';
+      state.toMonth = state.allMonths[state.allMonths.length - 1]?.key || '';
+      state.activePreset = 'all';
+      state.tableSearch = '';
+      document.getElementById('tableSearchInput').value = '';
+
+      renderFilterControls();
+      refreshDashboard();
+      showToast('All filters reset', 'info');
+    }
+
+    /* =========================================================================
+       9. FILE UPLOAD (EXCEL & CSV) & EXPORTS
+       ========================================================================= */
+    function handleUploadedFile(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!['xlsx', 'xls', 'csv'].includes(ext)) {
+        showToast('Please upload a valid .xlsx, .xls, or .csv file', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const sheet = workbook.Sheets[firstSheetName];
+          const jsonRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+          const records = mapSheetRowsToRecords(jsonRows);
+          if (records.length === 0) {
+            showToast('No valid rows found in the uploaded file.', 'error');
+            return;
+          }
+
+          closeModal('uploadModal');
+          const sheetNote = workbook.SheetNames.length > 1 ? ` (Sheet: ${firstSheetName})` : '';
+          loadDataset(records, `Uploaded: ${file.name}`, true);
+          showToast(`Imported ${records.length} rows from ${file.name}${sheetNote}`, 'success');
+        } catch (err) {
+          showToast(err.message || 'Error parsing file', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportFilteredCsv() {
+      const filtered = getFilteredData();
+      if (filtered.length === 0) {
+        showToast('No filtered data to export', 'error');
+        return;
+      }
+      const headers = ['Sr No.', 'Sub Station Name', 'Feeder Name', 'Feeder Category', 'Month', 'Max AMP', 'Date of Max AMP', 'Time of Max AMP'];
+      const rows = filtered.map((r) => [
+        r.srNo, r.subStation, r.feeder, r.category, r.monthLabel, r.maxAmp, r.dateStr, r.timeStr
+      ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
+
+      const blob = new Blob([headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      triggerDownload(blob, `max_ampere_${state.fromMonth}_to_${state.toMonth}.csv`);
+      showToast(`Exported ${filtered.length} rows to CSV`, 'success');
+    }
+
+    function exportFilteredExcel() {
+      const filtered = getFilteredData();
+      if (filtered.length === 0) {
+        showToast('No filtered data to export', 'error');
+        return;
+      }
+      const exportRows = filtered.map((r) => ({
+        'Sr No.': r.srNo,
+        'Sub Station Name': r.subStation,
+        'Feeder Name': r.feeder,
+        'Feeder Category': r.category,
+        'Month': r.monthLabel,
+        'Max AMP': r.maxAmp,
+        'Date of Max AMP': r.dateStr,
+        'Time of Max AMP': r.timeStr,
+      }));
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Max Ampere');
+      XLSX.writeFile(wb, `max_ampere_${state.fromMonth}_to_${state.toMonth}.xlsx`);
+      showToast(`Exported ${filtered.length} rows to Excel`, 'success');
+    }
+
+    function downloadSampleCsv() {
+      const headers = 'Sr No.,Sub Station Name,Feeder Name,Feeder Category,Month,Max AMP,Date of Max AMP,Time of Max AMP';
+      const rows = EMBEDDED_SAMPLE_ROWS.map((r) =>
+        `${r.srNo},"${r.subStation}","${r.feeder}",${r.category},${r.monthRaw},${r.maxAmp},${r.dateRaw},${r.timeRaw}`
+      ).join('\n');
+      const blob = new Blob([headers + '\n' + rows], { type: 'text/csv;charset=utf-8;' });
+      triggerDownload(blob, 'sample_max_amp.csv');
+      showToast('Sample CSV template downloaded', 'success');
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /* =========================================================================
+       10. MODALS, THEME & EVENT BINDINGS
+       ========================================================================= */
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      document.getElementById('themeIconSun').style.display  = next === 'dark' ? 'block' : 'none';
+      document.getElementById('themeIconMoon').style.display = next === 'dark' ? 'none' : 'block';
+      renderCharts(getFilteredData());
+    }
+
+    function bindEvents() {
+      // Theme Toggle
+      document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+
+      // Modals
+      document.getElementById('openUploadBtn').addEventListener('click', () => openModal('uploadModal'));
+      document.getElementById('openHelpBtn').addEventListener('click', () => openModal('helpModal'));
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      });
+      document.querySelectorAll('.modal-backdrop').forEach((bg) => {
+        bg.addEventListener('click', (e) => {
+          if (e.target === bg) bg.classList.remove('open');
+        });
+      });
+
+      // File Input & Modal Dropzone
+      const fileInput = document.getElementById('fileInput');
+      const dropzone = document.getElementById('modalDropzone');
+      dropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        handleUploadedFile(e.target.files[0]);
+        fileInput.value = '';
+      });
+
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        handleUploadedFile(e.dataTransfer.files[0]);
+      });
+
+      // Full-window drag-and-drop
+      const dragOverlay = document.getElementById('dragOverlay');
+      let dragCounter = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        dragOverlay.classList.add('active');
+      });
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('dragleave', () => {
+        dragCounter--;
+        if (dragCounter <= 0) { dragCounter = 0; dragOverlay.classList.remove('active'); }
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        dragOverlay.classList.remove('active');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleUploadedFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // Sub Station Filter
+      document.getElementById('subStationSelect').addEventListener('change', (e) => {
+        state.selectedSubStation = e.target.value;
+        state.selectedFeeders = new Set(getEligibleFeeders());
+        renderFilterControls();
+        refreshDashboard();
+      });
+
+      // Feeder Multi-Select Dropdown Open/Close
+      const dropdownBtn = document.getElementById('feederDropdownBtn');
+      const dropdownMenu = document.getElementById('feederDropdownMenu');
+      dropdownBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dropdownMenu.classList.toggle('open');
+      });
+      document.addEventListener('click', (e) => {
+        if (!document.getElementById('feederMultiselect').contains(e.target)) {
+          dropdownMenu.classList.remove('open');
+        }
+      });
+
+      document.getElementById('feederSearchInput').addEventListener('input', (e) => {
+        state.feederSearch = e.target.value;
+        renderFeederDropdown();
+      });
+
+      document.getElementById('selectAllFeedersBtn').addEventListener('click', () => {
+        getEligibleFeeders().forEach((f) => state.selectedFeeders.add(f));
+        renderFeederDropdown();
+        refreshDashboard();
+      });
+
+      document.getElementById('clearAllFeedersBtn').addEventListener('click', () => {
+        state.selectedFeeders.clear();
+        renderFeederDropdown();
+        refreshDashboard();
+      });
+
+      // Month Range Selects
+      const fromSel = document.getElementById('fromMonthSelect');
+      const toSel   = document.getElementById('toMonthSelect');
+      fromSel.addEventListener('change', (e) => {
+        state.fromMonth = e.target.value;
+        if (state.fromMonth > state.toMonth) {
+          state.toMonth = state.fromMonth;
+          toSel.value = state.toMonth;
+        }
+        state.activePreset = null;
+        document.querySelectorAll('#monthPresets .preset-pill').forEach((b) => b.classList.remove('active'));
+        refreshDashboard();
+      });
+      toSel.addEventListener('change', (e) => {
+        state.toMonth = e.target.value;
+        if (state.toMonth < state.fromMonth) {
+          state.fromMonth = state.toMonth;
+          fromSel.value = state.fromMonth;
+        }
+        state.activePreset = null;
+        document.querySelectorAll('#monthPresets .preset-pill').forEach((b) => b.classList.remove('active'));
+        refreshDashboard();
+      });
+
+      // Quick Month Presets
+      document.querySelectorAll('#monthPresets .preset-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.preset;
+          const total = state.allMonths.length;
+          if (total === 0) return;
+
+          if (preset === 'all') {
+            state.fromMonth = state.allMonths[0].key;
+            state.toMonth = state.allMonths[total - 1].key;
+          } else {
+            const count = parseInt(preset, 10);
+            const startIdx = Math.max(0, total - count);
+            state.fromMonth = state.allMonths[startIdx].key;
+            state.toMonth = state.allMonths[total - 1].key;
+          }
+          state.activePreset = preset;
+          fromSel.value = state.fromMonth;
+          toSel.value = state.toMonth;
+          document.querySelectorAll('#monthPresets .preset-pill').forEach((b) => b.classList.toggle('active', b.dataset.preset === preset));
+          refreshDashboard();
+        });
+      });
+
+      // Reset Filters
+      document.getElementById('resetFiltersBtn').addEventListener('click', resetAllFilters);
+
+      // Primary Chart Toggle
+      document.getElementById('primaryBarBtn').addEventListener('click', () => {
+        state.primaryChartType = 'bar';
+        document.getElementById('primaryBarBtn').classList.add('active');
+        document.getElementById('primaryLineBtn').classList.remove('active');
+        renderPrimaryChart(getFilteredData(), getChartThemeColors());
+      });
+      document.getElementById('primaryLineBtn').addEventListener('click', () => {
+        state.primaryChartType = 'line';
+        document.getElementById('primaryLineBtn').classList.add('active');
+        document.getElementById('primaryBarBtn').classList.remove('active');
+        renderPrimaryChart(getFilteredData(), getChartThemeColors());
+      });
+
+      // Breakdown Chart Toggle
+      document.getElementById('breakdownSSBtn').addEventListener('click', () => {
+        state.breakdownMode = 'substation';
+        document.getElementById('breakdownSSBtn').classList.add('active');
+        document.getElementById('breakdownCatBtn').classList.remove('active');
+        renderBreakdownChart(getFilteredData(), getChartThemeColors());
+      });
+      document.getElementById('breakdownCatBtn').addEventListener('click', () => {
+        state.breakdownMode = 'category';
+        document.getElementById('breakdownCatBtn').classList.add('active');
+        document.getElementById('breakdownSSBtn').classList.remove('active');
+        renderBreakdownChart(getFilteredData(), getChartThemeColors());
+      });
+
+      // Table Mode Tabs
+      document.getElementById('tabDetailedBtn').addEventListener('click', () => {
+        state.activeTableTab = 'detailed';
+        document.getElementById('tabDetailedBtn').classList.add('active');
+        document.getElementById('tabPivotBtn').classList.remove('active');
+        renderDataExplorer(getFilteredData());
+      });
+      document.getElementById('tabPivotBtn').addEventListener('click', () => {
+        state.activeTableTab = 'pivot';
+        document.getElementById('tabPivotBtn').classList.add('active');
+        document.getElementById('tabDetailedBtn').classList.remove('active');
+        renderDataExplorer(getFilteredData());
+      });
+
+      // Table Search
+      document.getElementById('tableSearchInput').addEventListener('input', (e) => {
+        state.tableSearch = e.target.value;
+        renderDataExplorer(getFilteredData());
+      });
+
+      // Exports & Template
+      document.getElementById('exportCsvBtn').addEventListener('click', exportFilteredCsv);
+      document.getElementById('exportXlsxBtn').addEventListener('click', exportFilteredExcel);
+      document.getElementById('downloadTemplateBtn').addEventListener('click', downloadSampleCsv);
+    }
+
+    /* =========================================================================
+       11. INITIALIZATION (Auto-fetch ./data.csv on HTTP/HTTPS, fallback to sample)
+       ========================================================================= */
+    async function initDashboard() {
+      bindEvents();
+
+      // Silently attempt to auto-load ./data.csv when hosted on GitHub Pages / HTTP(S)
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        try {
+          const res = await fetch('./data.csv', { cache: 'no-store' });
+          if (res.ok) {
+            const text = await res.text();
+            const wb = XLSX.read(text, { type: 'string' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+            const parsed = mapSheetRowsToRecords(rows);
+            if (parsed.length > 0) {
+              loadDataset(parsed, 'Loaded from data.csv', true);
+              return;
+            }
+          }
+        } catch (err) {
+          // Silently fall back to embedded sample data
+        }
+      }
+
+      // Load embedded 12-row sample dataset
+      const sampleRecords = EMBEDDED_SAMPLE_ROWS.map((r, i) => normalizeRecord(r, i)).filter(Boolean);
+      loadDataset(sampleRecords, 'Sample Data Loaded', false);
+    }
+
+    window.addEventListener('DOMContentLoaded', initDashboard);
+  </script>
+</body>
+</html>

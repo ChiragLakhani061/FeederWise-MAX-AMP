@@ -1,0 +1,13 @@
+Sr No.,Sub Station Name,Feeder Name,Feeder Category,Month,Max AMP,Date of Max AMP,Time of Max AMP
+1,Kuvadava SS,Jiyana JGY,JGY,Mar-26,120,12-03-2026,18:00
+2,Kuvadava SS,Jiyana JGY,JGY,Apr-26,130,23-04-2026,17:00
+3,Kuvadava SS,Jiyana JGY,JGY,May-26,145,03-05-2026,18:00
+4,Ranpur SS,Rangani JGY,JGY,Mar-26,156,14-03-2026,11:00
+5,Ranpur SS,Rangani JGY,JGY,Apr-26,136,18-04-2026,16:00
+6,Ranpur SS,Rangani JGY,JGY,May-26,189,06-05-2026,19:00
+7,Surya Rampara SS,Surya Rampara JGY,JGY,Mar-26,156,14-03-2026,11:00
+8,Surya Rampara SS,Surya Rampara JGY,JGY,Apr-26,136,18-04-2026,16:00
+9,Surya Rampara SS,Surya Rampara JGY,JGY,May-26,189,06-05-2026,19:00
+10,Kuvadava SS,Mahakal AG,AG,Mar-26,120,12-03-2026,18:00
+11,Kuvadava SS,Mahakal AG,AG,Apr-26,130,23-04-2026,17:00
+12,Kuvadava SS,Mahakal AG,AG,May-26,145,03-05-2026,18:00
